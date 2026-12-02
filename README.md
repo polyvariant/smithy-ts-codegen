@@ -344,7 +344,7 @@ lossless `number` form on the client.
 `@lossless`, from the `smithy-ts-codegen-traits` artifact, marks a member whose exact value must
 survive:
 
-```
+```smithy
 $version: "2"
 
 namespace example
