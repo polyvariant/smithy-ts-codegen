@@ -67,7 +67,7 @@ ThisBuild / githubWorkflowBuildPostamble += WorkflowStep.Run(
   cond = Some("matrix.project == 'rootJVM' && matrix.java == 'temurin@17'"),
 )
 
-val smithyVersion = "1.75.0"
+val smithyVersion = "1.75.1"
 val alloyVersion = "0.3.41"
 val smithy4sVersion = "0.19.13"
 val smithy4sNdjsonVersion = "0.5.0"
