@@ -3,6 +3,9 @@
     // The settings a consuming project is likely to use, so the generated file
     // is checked under at least as strict a regime as it will actually meet.
     "strict": true,
+    // Consumers commonly turn these on, and they can't patch a generated file to satisfy them.
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
     "target": "ES2022",
     "lib": ["ES2022", "DOM"],
     "module": "ESNext",

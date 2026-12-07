@@ -1015,23 +1015,6 @@ const wireEncodeLabel = (value: string): string =>
 const wireEncodeGreedyLabel = (value: string): string =>
   value.split('/').map(wireEncodeLabel).join('/')
 
-/** A string list item in a header, quoted when it holds a comma or a quote. */
-const wireQuoteHeaderItem = (value: string): string =>
-  /[,"]/.test(value) ? '"' + value.replace(/["\\]/g, (c) => '\\' + c) + '"' : value
-
-/** Splits a comma-separated header list, honouring quoted items. An HTTP
- * date contains a comma itself, so a list of them splits after each `GMT`. */
-const wireSplitHeader = (value: string, httpDates: boolean): string[] => {
-  if (httpDates) return value.split(/(?<=GMT)\s*,\s*/)
-  const items: string[] = []
-  const pattern = /\s*(?:"((?:[^"\\]|\\.)*)"|([^,]*?))\s*(?:,|$)/gy
-  let match: RegExpExecArray | null
-  while (pattern.lastIndex < value.length && (match = pattern.exec(value)) !== null) {
-    items.push(match[1] !== undefined ? match[1].replace(/\\(.)/g, '$1') : (match[2] ?? ''))
-  }
-  return items
-}
-
 /** The headers starting with `prefix`, keyed by the rest of the name, or
  * `undefined` when there are none. */
 const wirePrefixHeaders = (
@@ -2155,12 +2138,12 @@ export function decodeDocumentTypeInputOutputResponse(res: { status: number; hea
 }
 
 /** `EmptyInputAndEmptyOutputOutput` read from a response: its body, headers and status. */
-export function decodeEmptyInputAndEmptyOutputOutputResponse(res: { status: number; headers: Record<string, string>; body?: unknown }): EmptyInputAndEmptyOutputOutput {
+export function decodeEmptyInputAndEmptyOutputOutputResponse(_res: { status: number; headers: Record<string, string>; body?: unknown }): EmptyInputAndEmptyOutputOutput {
   return EmptyInputAndEmptyOutputOutputSchema.parse({  }) as EmptyInputAndEmptyOutputOutput
 }
 
 /** `FooError` read from a response: its body, headers and status. */
-export function decodeFooErrorResponse(res: { status: number; headers: Record<string, string>; body?: unknown }): FooError {
+export function decodeFooErrorResponse(_res: { status: number; headers: Record<string, string>; body?: unknown }): FooError {
   return FooErrorSchema.parse({  }) as FooError
 }
 
@@ -2244,7 +2227,7 @@ export function decodeJsonTimestampsInputOutputResponse(res: { status: number; h
 }
 
 /** `NoInputAndOutputOutput` read from a response: its body, headers and status. */
-export function decodeNoInputAndOutputOutputResponse(res: { status: number; headers: Record<string, string>; body?: unknown }): NoInputAndOutputOutput {
+export function decodeNoInputAndOutputOutputResponse(_res: { status: number; headers: Record<string, string>; body?: unknown }): NoInputAndOutputOutput {
   return NoInputAndOutputOutputSchema.parse({  }) as NoInputAndOutputOutput
 }
 
@@ -2432,7 +2415,7 @@ export class RestJsonClient {
   }
 
   /** The example tests how requests and responses are serialized when there's no request or response payload because the operation has an empty input and empty output structure that reuses the same shape. While this should be rare, code generators must support this. */
-  async emptyInputAndEmptyOutput(input: EmptyInputAndEmptyOutputInput, opts?: TransportOptions): Promise<EmptyInputAndEmptyOutputOutput> {
+  async emptyInputAndEmptyOutput(_input: EmptyInputAndEmptyOutputInput, opts?: TransportOptions): Promise<EmptyInputAndEmptyOutputOutput> {
     const url = `/EmptyInputAndEmptyOutput`
     const res = await this.transport.request({
       operation: 'RestJsonClient.emptyInputAndEmptyOutput',
@@ -2569,7 +2552,7 @@ export class RestJsonClient {
   }
 
   /** Clients that perform this test extract all headers from the response. */
-  async httpPrefixHeadersInResponse(input: HttpPrefixHeadersInResponseInput, opts?: TransportOptions): Promise<HttpPrefixHeadersInResponseOutput> {
+  async httpPrefixHeadersInResponse(_input: HttpPrefixHeadersInResponseInput, opts?: TransportOptions): Promise<HttpPrefixHeadersInResponseOutput> {
     const url = `/HttpPrefixHeadersResponse`
     const res = await this.transport.request({
       operation: 'RestJsonClient.httpPrefixHeadersInResponse',
@@ -3454,7 +3437,7 @@ export const RestJsonMock: MockServiceDescriptor<RestJsonHandlers> = {
       key: 'emptyInputAndEmptyOutput',
       method: 'POST',
       segments: [{ literal: 'EmptyInputAndEmptyOutput' }],
-      decodeInput: (req) => {
+      decodeInput: (_req) => {
         const raw: Record<string, unknown> = {}
         return EmptyInputAndEmptyOutputInputSchema.parse(raw) as EmptyInputAndEmptyOutputInput
       },
@@ -3515,7 +3498,7 @@ export const RestJsonMock: MockServiceDescriptor<RestJsonHandlers> = {
       key: 'httpPrefixHeaders',
       method: 'GET',
       segments: [{ literal: 'HttpPrefixHeaders' }],
-      decodeInput: (req) => {
+      decodeInput: (_req) => {
         const raw: Record<string, unknown> = {}
         return HttpPrefixHeadersInputSchema.parse(raw) as HttpPrefixHeadersInput
       },
@@ -3525,7 +3508,7 @@ export const RestJsonMock: MockServiceDescriptor<RestJsonHandlers> = {
       key: 'httpPrefixHeadersInResponse',
       method: 'GET',
       segments: [{ literal: 'HttpPrefixHeadersResponse' }],
-      decodeInput: (req) => {
+      decodeInput: (_req) => {
         const raw: Record<string, unknown> = {}
         return HttpPrefixHeadersInResponseInputSchema.parse(raw) as HttpPrefixHeadersInResponseInput
       },
@@ -3914,7 +3897,7 @@ export const RestJsonMock: MockServiceDescriptor<RestJsonHandlers> = {
       key: 'timestampFormatHeaders',
       method: 'POST',
       segments: [{ literal: 'TimestampFormatHeaders' }],
-      decodeInput: (req) => {
+      decodeInput: (_req) => {
         const raw: Record<string, unknown> = {}
         return TimestampFormatHeadersIOSchema.parse(raw) as TimestampFormatHeadersIO
       },

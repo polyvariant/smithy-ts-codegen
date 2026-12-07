@@ -851,27 +851,6 @@ const wireTimestamp = (value: unknown): unknown => {
 const wireEncodeLabel = (value: string): string =>
   encodeURIComponent(value).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase())
 
-/** A greedy label (`{key+}`) spans segments: its slashes stay slashes. */
-const wireEncodeGreedyLabel = (value: string): string =>
-  value.split('/').map(wireEncodeLabel).join('/')
-
-/** A string list item in a header, quoted when it holds a comma or a quote. */
-const wireQuoteHeaderItem = (value: string): string =>
-  /[,"]/.test(value) ? '"' + value.replace(/["\\]/g, (c) => '\\' + c) + '"' : value
-
-/** Splits a comma-separated header list, honouring quoted items. An HTTP
- * date contains a comma itself, so a list of them splits after each `GMT`. */
-const wireSplitHeader = (value: string, httpDates: boolean): string[] => {
-  if (httpDates) return value.split(/(?<=GMT)\s*,\s*/)
-  const items: string[] = []
-  const pattern = /\s*(?:"((?:[^"\\]|\\.)*)"|([^,]*?))\s*(?:,|$)/gy
-  let match: RegExpExecArray | null
-  while (pattern.lastIndex < value.length && (match = pattern.exec(value)) !== null) {
-    items.push(match[1] !== undefined ? match[1].replace(/\\(.)/g, '$1') : (match[2] ?? ''))
-  }
-  return items
-}
-
 /** The headers starting with `prefix`, keyed by the rest of the name, or
  * `undefined` when there are none. */
 const wirePrefixHeaders = (
@@ -2776,7 +2755,7 @@ export const NdjsonRestJsonComplianceMock: MockServiceDescriptor<NdjsonRestJsonC
       key: 'unaryQueryParams',
       method: 'GET',
       segments: [{ literal: 'unary-query' }],
-      decodeInput: (req) => {
+      decodeInput: (_req) => {
         const raw: Record<string, unknown> = {}
         return UnaryQueryParamsInputSchema.parse(raw) as UnaryQueryParamsInput
       },

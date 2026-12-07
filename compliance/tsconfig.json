@@ -3,6 +3,9 @@
     // Same regime as typecheck/: the generated suites are checked as strictly
     // as the sample, and the runner itself is stripped, not compiled.
     "strict": true,
+    // Consumers commonly turn these on, and they can't patch a generated file to satisfy them.
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
     "target": "ES2022",
     "lib": ["ES2022", "DOM"],
     "module": "ESNext",
