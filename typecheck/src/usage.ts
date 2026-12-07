@@ -29,7 +29,7 @@ import {
 // --- A transport is implementable from outside ---
 
 const transport: Transport = {
-  request: async (req: TransportRequest): Promise<TransportResponse> => ({
+  request: async (_req: TransportRequest): Promise<TransportResponse> => ({
     status: 200,
     body: {},
     headers: { 'content-type': 'application/json' },
@@ -41,6 +41,7 @@ const streamTransport: StreamTransport = {
     // The framing the generator asked for is available to the transport.
     const encoding: 'ndjson' | 'sse' | 'binary' | undefined = req.responseStreamEncoding
     const terminator: string | undefined = req.responseStreamTerminator
+    void [encoding, terminator]
     if (req.requestStreamEncoding !== undefined && req.stream !== undefined) {
       for await (const _element of req.stream) {
         // ...frame and write it
@@ -150,4 +151,4 @@ export const mock = mockService(FeedMock, {
   plain: () => ({ message: 'hi' }),
 })
 
-export const matched = (req: MockRequest): boolean => mock.match('GET', '/watch/abc') !== null
+export const matched = (_req: MockRequest): boolean => mock.match('GET', '/watch/abc') !== null

@@ -74,84 +74,122 @@ private[ts] object WireCodec {
   // Shared runtime helpers
   // --------------------------------------------------------------------------
 
-  /** The helpers every codec leans on. Not exported: they are implementation details of the wire
-    * format, and `wire`-prefixed so no shape-derived name can collide with them.
+  /** The helpers every codec leans on, each with the name it declares. Not exported: they are
+    * implementation details of the wire format, and `wire`-prefixed so no shape-derived name can
+    * collide with them. Only the ones the file references are emitted — see [[usedHelpers]] — so a
+    * consumer compiling with `noUnusedLocals` isn't handed dead declarations.
     */
-  def writeHelpers(w: TsWriter): Unit = {
-    out(w, "const wireIsRecord = (value: unknown): value is Record<string, unknown> =>")
-    out(w, "  typeof value === 'object' && value !== null && !Array.isArray(value)")
-    out(w, "")
-    out(w, "const wireEpochSeconds = (date: Date): number => date.getTime() / 1000")
-    out(w, "")
-    out(w, "/** RFC 3339, with the fraction only when there is one (`2014-04-29T18:30:38Z`). */")
-    out(w, "const wireDateTime = (date: Date): string => date.toISOString().replace('.000Z', 'Z')")
-    out(w, "")
-    out(w, "/** IMF-fixdate (`Tue, 29 Apr 2014 18:30:38 GMT`). */")
-    out(w, "const wireHttpDate = (date: Date): string => date.toUTCString()")
-    out(w, "")
-    out(w, "/** Any of the three formats: epoch seconds as a number or a numeric string")
-    out(w, " * (as a header carries it), otherwise a date-time or an HTTP date. A value")
-    out(w, " * that is neither is passed on for the schema to reject. */")
-    block(w, "const wireTimestamp = (value: unknown): unknown => {") {
-      out(w, "if (typeof value === 'number') return new Date(value * 1000)")
-      out(w, "if (typeof value !== 'string') return value")
+  val helpers: List[(String, TsWriter => Unit)] = List(
+    "wireIsRecord" -> { w =>
+      out(w, "const wireIsRecord = (value: unknown): value is Record<string, unknown> =>")
+      out(w, "  typeof value === 'object' && value !== null && !Array.isArray(value)")
+    },
+    "wireEpochSeconds" -> { w =>
+      out(w, "const wireEpochSeconds = (date: Date): number => date.getTime() / 1000")
+    },
+    "wireDateTime" -> { w =>
+      out(w, "/** RFC 3339, with the fraction only when there is one (`2014-04-29T18:30:38Z`). */")
       out(
         w,
-        "return /^-?\\d+(\\.\\d+)?$/.test(value) ? new Date(Number(value) * 1000) : new Date(value)",
+        "const wireDateTime = (date: Date): string => date.toISOString().replace('.000Z', 'Z')",
       )
-    }
-    out(w, "")
-    out(w, "/** Percent-encodes everything outside RFC 3986's unreserved set —")
-    out(w, " * `encodeURIComponent` leaves `!'()*` alone. */")
-    out(w, "const wireEncodeLabel = (value: string): string =>")
-    out(
-      w,
-      "  encodeURIComponent(value).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase())",
-    )
-    out(w, "")
-    out(w, "/** A greedy label (`{key+}`) spans segments: its slashes stay slashes. */")
-    out(w, "const wireEncodeGreedyLabel = (value: string): string =>")
-    out(w, "  value.split('/').map(wireEncodeLabel).join('/')")
-    out(w, "")
-    out(w, "/** A string list item in a header, quoted when it holds a comma or a quote. */")
-    out(w, "const wireQuoteHeaderItem = (value: string): string =>")
-    out(
-      w,
-      "  /[,\"]/.test(value) ? '\"' + value.replace(/[\"\\\\]/g, (c) => '\\\\' + c) + '\"' : value",
-    )
-    out(w, "")
-    out(w, "/** Splits a comma-separated header list, honouring quoted items. An HTTP")
-    out(w, " * date contains a comma itself, so a list of them splits after each `GMT`. */")
-    block(w, "const wireSplitHeader = (value: string, httpDates: boolean): string[] => {") {
-      out(w, "if (httpDates) return value.split(/(?<=GMT)\\s*,\\s*/)")
-      out(w, "const items: string[] = []")
-      out(w, "const pattern = /\\s*(?:\"((?:[^\"\\\\]|\\\\.)*)\"|([^,]*?))\\s*(?:,|$)/gy")
-      out(w, "let match: RegExpExecArray | null")
-      block(
-        w,
-        "while (pattern.lastIndex < value.length && (match = pattern.exec(value)) !== null) {",
-      ) {
+    },
+    "wireHttpDate" -> { w =>
+      out(w, "/** IMF-fixdate (`Tue, 29 Apr 2014 18:30:38 GMT`). */")
+      out(w, "const wireHttpDate = (date: Date): string => date.toUTCString()")
+    },
+    "wireTimestamp" -> { w =>
+      out(w, "/** Any of the three formats: epoch seconds as a number or a numeric string")
+      out(w, " * (as a header carries it), otherwise a date-time or an HTTP date. A value")
+      out(w, " * that is neither is passed on for the schema to reject. */")
+      block(w, "const wireTimestamp = (value: unknown): unknown => {") {
+        out(w, "if (typeof value === 'number') return new Date(value * 1000)")
+        out(w, "if (typeof value !== 'string') return value")
         out(
           w,
-          "items.push(match[1] !== undefined ? match[1].replace(/\\\\(.)/g, '$1') : (match[2] ?? ''))",
+          "return /^-?\\d+(\\.\\d+)?$/.test(value) ? new Date(Number(value) * 1000) : new Date(value)",
         )
       }
-      out(w, "return items")
-    }
-    out(w, "")
-    out(w, "/** The headers starting with `prefix`, keyed by the rest of the name, or")
-    out(w, " * `undefined` when there are none. */")
-    out(w, "const wirePrefixHeaders = (")
-    out(w, "  headers: Record<string, string>,")
-    out(w, "  prefix: string,")
-    block(w, "): Record<string, string> | undefined => {") {
-      out(w, "const out: Record<string, string> = {}")
-      block(w, "for (const [name, value] of Object.entries(headers)) {") {
-        out(w, "if (name.startsWith(prefix)) out[name.slice(prefix.length)] = value")
+    },
+    "wireEncodeLabel" -> { w =>
+      out(w, "/** Percent-encodes everything outside RFC 3986's unreserved set —")
+      out(w, " * `encodeURIComponent` leaves `!'()*` alone. */")
+      out(w, "const wireEncodeLabel = (value: string): string =>")
+      out(
+        w,
+        "  encodeURIComponent(value).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase())",
+      )
+    },
+    "wireEncodeGreedyLabel" -> { w =>
+      out(w, "/** A greedy label (`{key+}`) spans segments: its slashes stay slashes. */")
+      out(w, "const wireEncodeGreedyLabel = (value: string): string =>")
+      out(w, "  value.split('/').map(wireEncodeLabel).join('/')")
+    },
+    "wireQuoteHeaderItem" -> { w =>
+      out(w, "/** A string list item in a header, quoted when it holds a comma or a quote. */")
+      out(w, "const wireQuoteHeaderItem = (value: string): string =>")
+      out(
+        w,
+        "  /[,\"]/.test(value) ? '\"' + value.replace(/[\"\\\\]/g, (c) => '\\\\' + c) + '\"' : value",
+      )
+    },
+    "wireSplitHeader" -> { w =>
+      out(w, "/** Splits a comma-separated header list, honouring quoted items. An HTTP")
+      out(w, " * date contains a comma itself, so a list of them splits after each `GMT`. */")
+      block(w, "const wireSplitHeader = (value: string, httpDates: boolean): string[] => {") {
+        out(w, "if (httpDates) return value.split(/(?<=GMT)\\s*,\\s*/)")
+        out(w, "const items: string[] = []")
+        out(w, "const pattern = /\\s*(?:\"((?:[^\"\\\\]|\\\\.)*)\"|([^,]*?))\\s*(?:,|$)/gy")
+        out(w, "let match: RegExpExecArray | null")
+        block(
+          w,
+          "while (pattern.lastIndex < value.length && (match = pattern.exec(value)) !== null) {",
+        ) {
+          out(
+            w,
+            "items.push(match[1] !== undefined ? match[1].replace(/\\\\(.)/g, '$1') : (match[2] ?? ''))",
+          )
+        }
+        out(w, "return items")
       }
-      out(w, "return Object.keys(out).length === 0 ? undefined : out")
+    },
+    "wirePrefixHeaders" -> { w =>
+      out(w, "/** The headers starting with `prefix`, keyed by the rest of the name, or")
+      out(w, " * `undefined` when there are none. */")
+      out(w, "const wirePrefixHeaders = (")
+      out(w, "  headers: Record<string, string>,")
+      out(w, "  prefix: string,")
+      block(w, "): Record<string, string> | undefined => {") {
+        out(w, "const out: Record<string, string> = {}")
+        block(w, "for (const [name, value] of Object.entries(headers)) {") {
+          out(w, "if (name.startsWith(prefix)) out[name.slice(prefix.length)] = value")
+        }
+        out(w, "return Object.keys(out).length === 0 ? undefined : out")
+      }
+    },
+  )
+
+  /** The helpers `rest` (the file without them) refers to, plus the ones those helpers refer to in
+    * turn, in declaration order, each rendered as `render` gives it.
+    */
+  def usedHelpers(rest: String, render: (TsWriter => Unit) => String): List[String] = {
+    val rendered = helpers.map { case (name, write) => name -> render(write) }
+    def refersTo(text: String, name: String) = s"\\b$name\\b".r.findFirstIn(text).isDefined
+    @scala.annotation.tailrec
+    def close(used: Set[String]): Set[String] = {
+      val more = rendered.collect {
+        case (name, _) if !used(name) && rendered.exists { case (u, text) =>
+              used(u) && refersTo(text, name)
+            } =>
+          name
+      }
+      if (more.isEmpty)
+        used
+      else
+        close(used ++ more)
     }
-    out(w, "")
+    val used = close(rendered.collect { case (name, _) if refersTo(rest, name) => name }.toSet)
+    rendered.collect { case (name, text) if used(name) => text }
   }
 
   // --------------------------------------------------------------------------
@@ -739,10 +777,17 @@ private[ts] object WireCodec {
     val name = w.tsName(shape)
     val exprs = responseMemberExprs(w, model, shape)
     val usesBody = exprs.exists(_._2.contains("body["))
+    // A response with nothing to read (an error without members) never touches it, and an
+    // unused parameter is an error under `noUnusedParameters` unless `_`-prefixed.
+    val param =
+      if (usesBody || exprs.exists(_._2.contains("res.")))
+        "res"
+      else
+        "_res"
     out(w, s"/** `$name` read from a response: its body, headers and status. */")
     block(
       w,
-      s"export function decode${name}Response(res: { status: number; headers: Record<string, string>; body?: unknown }): $name {",
+      s"export function decode${name}Response($param: { status: number; headers: Record<string, string>; body?: unknown }): $name {",
     ) {
       if (usesBody)
         out(w, "const body = wireIsRecord(res.body) ? res.body : {}")

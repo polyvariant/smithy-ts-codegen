@@ -749,9 +749,6 @@ const wireEpochSeconds = (date: Date): number => date.getTime() / 1000
 /** RFC 3339, with the fraction only when there is one (`2014-04-29T18:30:38Z`). */
 const wireDateTime = (date: Date): string => date.toISOString().replace('.000Z', 'Z')
 
-/** IMF-fixdate (`Tue, 29 Apr 2014 18:30:38 GMT`). */
-const wireHttpDate = (date: Date): string => date.toUTCString()
-
 /** Any of the three formats: epoch seconds as a number or a numeric string
  * (as a header carries it), otherwise a date-time or an HTTP date. A value
  * that is neither is passed on for the schema to reject. */
@@ -769,36 +766,6 @@ const wireEncodeLabel = (value: string): string =>
 /** A greedy label (`{key+}`) spans segments: its slashes stay slashes. */
 const wireEncodeGreedyLabel = (value: string): string =>
   value.split('/').map(wireEncodeLabel).join('/')
-
-/** A string list item in a header, quoted when it holds a comma or a quote. */
-const wireQuoteHeaderItem = (value: string): string =>
-  /[,"]/.test(value) ? '"' + value.replace(/["\\]/g, (c) => '\\' + c) + '"' : value
-
-/** Splits a comma-separated header list, honouring quoted items. An HTTP
- * date contains a comma itself, so a list of them splits after each `GMT`. */
-const wireSplitHeader = (value: string, httpDates: boolean): string[] => {
-  if (httpDates) return value.split(/(?<=GMT)\s*,\s*/)
-  const items: string[] = []
-  const pattern = /\s*(?:"((?:[^"\\]|\\.)*)"|([^,]*?))\s*(?:,|$)/gy
-  let match: RegExpExecArray | null
-  while (pattern.lastIndex < value.length && (match = pattern.exec(value)) !== null) {
-    items.push(match[1] !== undefined ? match[1].replace(/\\(.)/g, '$1') : (match[2] ?? ''))
-  }
-  return items
-}
-
-/** The headers starting with `prefix`, keyed by the rest of the name, or
- * `undefined` when there are none. */
-const wirePrefixHeaders = (
-  headers: Record<string, string>,
-  prefix: string,
-): Record<string, string> | undefined => {
-  const out: Record<string, string> = {}
-  for (const [name, value] of Object.entries(headers)) {
-    if (name.startsWith(prefix)) out[name.slice(prefix.length)] = value
-  }
-  return Object.keys(out).length === 0 ? undefined : out
-}
 
 /** `DataExample` as it is written in a JSON body. */
 export function encodeDataExample(value: DataExample): unknown {
@@ -2361,7 +2328,7 @@ export const PizzaAdminServiceMock: MockServiceDescriptor<PizzaAdminServiceHandl
       key: 'headerEndpoint',
       method: 'POST',
       segments: [{ literal: 'headers' }],
-      decodeInput: (req) => {
+      decodeInput: (_req) => {
         const raw: Record<string, unknown> = {}
         return HeaderEndpointDataSchema.parse(raw) as HeaderEndpointData
       },

@@ -119,7 +119,7 @@ object TsCodegenPlugin {
     * varargs overload and treat `close` as a format arg.
     */
   private[ts] final class TsWriter(
-    symbols: SymbolProvider,
+    val symbols: SymbolProvider,
     /** Member references that close a cycle, and so are read lazily — see [[lazyRefs]]. */
     lazyRefs: Set[(ShapeId, ShapeId)] = Set.empty,
   ) extends SymbolWriter[TsWriter, TsImports](new TsImports) {
@@ -468,7 +468,9 @@ object TsCodegenPlugin {
     w.line("")
     w.line("// --- Wire codecs ---")
     w.line("")
-    WireCodec.writeHelpers(w)
+    // Which helpers are needed is only known once the rest of the file is written, so they go in
+    // where this marker stands afterwards.
+    w.lit(HelpersMarker)
     ordered.foreach(WireCodec.writeCodec(w, model, _))
 
     if (servicesToEmit.nonEmpty) {
@@ -495,8 +497,19 @@ object TsCodegenPlugin {
       servicesToEmit.foreach(svc => writeMockService(w, model, svc, paths))
     }
 
-    w.toString
+    val rendered = w.toString
+    val helpers = WireCodec.usedHelpers(
+      rendered,
+      write => {
+        val hw = new TsWriter(w.symbols)
+        write(hw)
+        hw.toString.stripSuffix("\n")
+      },
+    )
+    rendered.replace(HelpersMarker + "\n", helpers.map(_ + "\n\n").mkString)
   }
+
+  private val HelpersMarker = "// @@smithy-ts-codegen:wire-helpers@@"
 
   /** Every structure a client reads from a whole response: unary outputs and declared errors. */
   private def responseShapes(
@@ -1540,7 +1553,12 @@ object TsCodegenPlugin {
       if (isUnitInput)
         s"async $methodName(opts?: TransportOptions): Promise<$resultType> {"
       else
-        s"async $methodName(input: $inputTypeName, opts?: TransportOptions): Promise<$resultType> {"
+        // A memberless input is never read, and an unused parameter is an error under
+        // `noUnusedParameters` unless `_`-prefixed.
+        s"async $methodName(${if (inputMembers.isEmpty)
+            "_input"
+          else
+            "input"}: $inputTypeName, opts?: TransportOptions): Promise<$resultType> {"
 
     w.block(signature, "}") {
       // urlExpression returns a TS template literal containing `${...}`; route
@@ -2192,7 +2210,18 @@ object TsCodegenPlugin {
       w.line("decodeInput: () => undefined,")
       return
     }
-    w.block("decodeInput: (req) => {", "},") {
+    // Header-bound members aren't decoded here, so an input made of nothing else leaves `req`
+    // unread — `_`-prefixed then, for `noUnusedParameters`.
+    val readsReq =
+      labelMembers.nonEmpty || queryMembers.nonEmpty || inputStream.isDefined ||
+        payloadMember.isDefined || bodyMembers.nonEmpty
+    w.block(
+      s"decodeInput: (${if (readsReq)
+          "req"
+        else
+          "_req"}) => {",
+      "},",
+    ) {
       w.line("const raw: Record<string, unknown> = {}")
       labelMembers.foreach { case (memberName, member) =>
         w.lit(
