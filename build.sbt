@@ -69,7 +69,7 @@ ThisBuild / githubWorkflowBuildPostamble += WorkflowStep.Run(
 
 val smithyVersion = "1.75.1"
 val alloyVersion = "0.3.43"
-val smithy4sVersion = "0.19.13"
+val smithy4sVersion = "0.19.14"
 val smithy4sNdjsonVersion = "0.5.0"
 
 val commonSettings = Seq(
